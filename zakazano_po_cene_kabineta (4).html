@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Заказано по цене кабинета</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: деловой инструмент, спокойный и точный
+   IDEA: лабораторный протокол — загружаешь пробы, получаешь результат
+   PICTURE: сам калькулятор: зона загрузки и крупная итоговая сумма
+   COLOUR and TYPE: оксфордский синий, белые панели, маджента для итога; Red Hat Display + Text
+   LAYOUT: синяя полоса с итогом, ниже таблицы по дням и артикулам */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0e1a3d);--ink:light-dark(#0b1f4b,#e8ecf7);--mute:light-dark(#56648a,#9aa6c8);--line:light-dark(#dfe4f0,#1f2c55);--band:#0b1f4b;--acc:#e0115f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--band);color:#fff}
+.top h1{font-size:clamp(30px,4.4vw,48px);font-weight:700}
+.top p{color:#c9d3ef;max-width:62ch;margin:10px 0 0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;margin-top:28px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.drop{border:2px dashed #5d73b3;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:12px;justify-content:center;min-height:230px;transition:background .2s}
+.drop.on{background:#14306e}
+.drop strong{font-size:19px;font-family:"Red Hat Display"}
+.btn{font:600 16px "Red Hat Text";min-height:44px;padding:0 18px;border-radius:10px;border:0;cursor:pointer;background:#fff;color:#0b1f4b}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn.ghost{background:transparent;color:#fff;border:1px solid #5d73b3}
+.files{list-style:none;margin:0;padding:0;font-size:14px;color:#c9d3ef}
+.files li{display:flex;gap:8px;flex-wrap:wrap}.files b{color:#fff;font-weight:600}
+.res{background:#fff;color:#0b1f4b;border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.res .lbl{font-size:14px;color:#56648a}
+.big{font:700 clamp(38px,6vw,64px)/1 "Red Hat Display";color:var(--acc)}
+.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid #dfe4f0;padding-top:14px}
+.split div{display:flex;flex-direction:column}.split span{font-size:13px;color:#56648a}.split b{font:700 19px "Red Hat Display"}
+.bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#dfe4f0}.bar i{display:block}
+</style>
+<header class="band top"><div class="wrap">
+  <h1>Заказано на сумму по цене кабинета</h1>
+  <p>Загрузите отчёты Ozon «Заказы FBO» и «Отправления FBS» в CSV, а для ДРР — XLSX «Статистика кампаний» из раздела «Продвижение». Сумма считается по колонке «Сумма для расчета тарифа» — это ваша цена в кабинете, уже умноженная на количество в строке. Файлы обрабатываются только в вашем браузере.</p>
+  <div class="grid">
+    <label class="drop" id="drop">
+      <strong>Перетащите сюда CSV заказов и XLSX рекламы</strong>
+      <span style="color:#c9d3ef;font-size:15px">Можно сразу несколько: FBO, FBS и статистика рекламы определяются сами. Повторы отправлений из пересекающихся выгрузок отбрасываются.</span>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <span class="btn" style="display:inline-flex;align-items:center">Выбрать файлы</span>
+        <button class="btn ghost" id="clear" type="button">Очистить</button>
+      </div>
+      <input type="file" id="inp" accept=".csv,.xlsx,text/csv" multiple hidden>
+      <ul class="files" id="files"></ul>
+    </label>
+    <div class="res" aria-live="polite">
+      <div class="lbl" id="period">Загрузите отчёты, чтобы увидеть итог</div>
+      <div class="big num" id="total">— ₽</div>
+      <div class="bar" id="bar"></div>
+      <div class="split">
+        <div><span>FBS</span><b class="num" id="sFbs">—</b></div>
+        <div><span>FBO</span><b class="num" id="sFbo">—</b></div>
+        <div><span>Штук / заказов</span><b class="num" id="sQty">—</b></div>
+      </div>
+      <div class="lbl" id="note"></div>
+    </div>
+  </div>
+</div></header>
+
+<style>
+.ctl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.ctl label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.ctl input[type=date],.ctl select{font:16px "Red Hat Text";min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.ctl .chk{flex-direction:row;align-items:center;gap:8px;min-height:44px;color:var(--ink);font-size:15px}
+.ctl .chk input{width:20px;height:20px;accent-color:var(--acc)}
+</style>
+<section class="band" style="padding-bottom:0"><div class="wrap">
+  <div class="ctl">
+    <label>С даты<input type="date" id="dFrom"></label>
+    <label>По дату<input type="date" id="dTo"></label>
+    <button class="copy" id="allDates" type="button">Весь период</button>
+    <label class="chk"><input type="checkbox" id="cCanc" checked>Учитывать отменённые</label>
+    <label class="chk"><input type="checkbox" id="cOther" checked>Учитывать заказы не с Ozon (МИАСО и др.)</label>
+  </div>
+  <p style="color:var(--mute);font-size:14px;margin:10px 2px 0">Дата заказа — «Принят в обработку». В выгрузке Ozon это время указано в UTC, поэтому отчёт переводит его в ваше местное время — так же, как кабинет Ozon показывает заказы и фильтрует «Период». Если файл покрывает день не целиком, дата помечается звёздочкой * — выгрузите период на день шире с каждой стороны. Отменённые по умолчанию входят, как в показателе «Заказано» в аналитике Ozon. Заказы из других источников (колонка «Откуда заказ» в FBS, например МИАСО) по умолчанию входят — снимите галочку, чтобы их убрать. Даты ставятся сами, только если поля пустые; ваши даты сохраняются при загрузке новых файлов. «Весь период» — все даты из загруженных файлов.</p>
+</div></section>
+
+<style>
+.tabs h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.two{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}
+td.r,th.r{text-align:right}
+tfoot td{font-weight:700;border-bottom:0}
+.hd{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.copy{font:600 14px "Red Hat Text";min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.empty{color:var(--mute);padding:20px;border:1px dashed var(--line);border-radius:12px}
+.nm{font-size:13px;color:var(--mute);display:block}
+</style>
+<section class="band tabs"><div class="wrap two">
+  <div>
+    <div class="hd"><h2>По дням</h2><button class="copy" data-t="tDay" type="button">Копировать для Excel</button></div>
+    <div class="scroll" id="tDay"><div class="empty">Здесь появится разбивка по дням.</div></div>
+  </div>
+  <div>
+    <div class="hd"><h2>По артикулам</h2><button class="copy" data-t="tArt" type="button">Копировать для Excel</button></div>
+    <div class="scroll" id="tArt"><div class="empty">Здесь появится разбивка по артикулам.</div></div>
+  </div>
+</div></section>
+
+<style>
+.sub{color:var(--mute);font-size:14px;margin:0 2px 14px;max-width:80ch}
+.info{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:15px;margin:0 2px 14px}
+.warn{background:light-dark(#fff4d6,#3a2e0a);border:1px solid light-dark(#f0d48a,#6b5517);border-radius:10px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.pill{display:inline-block;font-weight:700;border-radius:6px;padding:1px 8px}
+.p1{background:#d9ead3;color:#1e4620}.p2{background:#fff2cc;color:#5c4400}.p3{background:#f4cccc;color:#6b1414}.p4{background:#e06666;color:#fff}
+.tabs h3{font:700 20px "Red Hat Display",system-ui,sans-serif;margin:28px 0 10px}
+#tCamp select{font:15px "Red Hat Text";min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:220px}
+#tCamp tr.miss td{background:light-dark(#fff4d6,#3a2e0a)}
+</style>
+<section class="band tabs" style="padding-top:0"><div class="wrap">
+  <div class="hd"><h2>ДРР рекламы по артикулам</h2><button class="copy" data-t="tDrr" type="button">Копировать для Excel</button></div>
+  <p class="sub">ДРР = расход на продвижение из статистики кампаний / заказано по цене кабинета по этому артикулу за выбранные даты. Кампания привязывается к артикулу по названию; если не нашлась — выберите артикул в таблице кампаний, выбор запомнится.</p>
+  <div class="info" id="drrInfo"></div>
+  <div class="scroll" id="tDrr"><div class="empty">Загрузите XLSX «Статистика кампаний» из раздела «Продвижение» — здесь появится ДРР по артикулам.</div></div>
+  <h3>Кампании</h3>
+  <div class="scroll" id="tCamp"><div class="empty">Здесь появится список кампаний с расходом.</div></div>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const rub=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:0})+' ₽';
+const int=n=>n.toLocaleString('ru-RU');
+let files=[],rows=[],artSort={k:'sum',d:-1},promos=[],campMap={};
+try{campMap=JSON.parse(localStorage.getItem('ozonCampMap')||'{}')||{}}catch(e){}
+const num=v=>typeof v=='number'?v:parseFloat(String(v??'').replace(/[\s\u00a0₽%]/g,'').replace(',','.'))||0;
+const pct=v=>(v*100).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+const pill=v=>v==null?'—':`<span class="pill ${v<=.08?'p1':v<=.15?'p2':v<=.2?'p3':'p4'}">${pct(v)}</span>`;
+async function addPromo(file){
+  try{
+    if(!window.XLSX)throw new Error('nolib');
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    const a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+    let per=null,hi=-1;
+    for(let i=0;i<Math.min(a.length,25);i++){
+      const m=a[i].join(' ').match(/(\d{2})\.(\d{2})\.(\d{4})\s*[-–—]\s*(\d{2})\.(\d{2})\.(\d{4})/);
+      if(m&&!per)per=[`${m[3]}-${m[2]}-${m[1]}`,`${m[6]}-${m[5]}-${m[4]}`];
+      if(hi<0&&a[i].some(v=>/^расход/i.test(String(v).trim()))&&a[i].some(v=>/название кампании/i.test(v)))hi=i}
+    if(hi<0){promos.push({name:file.name,err:'нет колонок «Название кампании» и «Расход»'});return}
+    const h=a[hi].map(v=>String(v).trim().toLowerCase()),c=t=>h.findIndex(x=>x.startsWith(t));
+    const ci={id:c('id кампании'),name:c('название кампании'),exp:c('расход'),ps:c('продажи в продвижении')};
+    const camps=[];
+    for(const r of a.slice(hi+1)){
+      const id=String(r[ci.id]??'').trim(),name=String(r[ci.name]??'').trim();
+      if(!id&&!name)continue;if(/^(итого|всего)/i.test(id)||/^(итого|всего)/i.test(name))continue;
+      camps.push({id:id||name,name,exp:num(r[ci.exp]),ps:ci.ps>=0?num(r[ci.ps]):0})}
+    promos.push({name:file.name,per,camps})
+  }catch(e){promos.push({name:file.name,err:window.XLSX?'не удалось прочитать XLSX':'не загрузилась библиотека чтения XLSX — проверьте интернет и обновите страницу'})}}
+const normA=t=>String(t).toLowerCase().replace(/[\s\u00a0]+/g,'').replace(/ё/g,'е');
+function autoArt(name,arts){const n=normA(name);let best='';for(const a of arts){const x=normA(a);if(x&&n.includes(x)&&x.length>normA(best).length)best=a}return best}
+
+function parseCSV(t){
+  t=t.replace(/^﻿/,'');const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c=='"')q=true;else if(c==';'){row.push(f);f=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(f);f='';if(row.length>1||row[0]!=='')out.push(row);row=[]}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);out.push(row)}
+  return out}
+async function readText(file){
+  const buf=await file.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);
+  if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1251').decode(buf);return t}
+async function addFiles(list){
+  for(const file of list){
+    if(/\.xlsx$/i.test(file.name)){await addPromo(file);continue}
+    try{
+      const data=parseCSV(await readText(file));const h=data[0]||[];const ix=n=>h.indexOf(n);
+      const need=['Номер отправления','Принят в обработку','Сумма для расчета тарифа','Количество','Статус'];
+      if(need.some(n=>ix(n)<0)){files.push({name:file.name,err:'нет нужных колонок'});continue}
+      const sch=ix('Код этикетки')>=0||ix('Откуда заказ')>=0?'FBS':'FBO';
+      const recs=data.slice(1).filter(r=>r[ix('Номер отправления')]).map(r=>({
+        sch,post:r[ix('Номер отправления')],order:r[ix('Номер заказа')]||r[ix('Номер отправления')],
+        raw:(r[ix('Принят в обработку')]||''),dt:'',status:r[ix('Статус')],
+        src:ix('Откуда заказ')>=0?(r[ix('Откуда заказ')]||'Ozon'):'Ozon',
+        sum:parseFloat((r[ix('Сумма для расчета тарифа')]||'0').replace(',','.'))||0,
+        qty:parseInt(r[ix('Количество')])||0,
+        art:r[ix('Артикул')]||'',sku:r[ix('SKU')]||'',name:r[ix('Название товара')]||''}));
+      files.push({name:file.name,sch,n:recs.length,recs})
+    }catch(e){files.push({name:file.name,err:'не удалось прочитать'})}
+  }
+  rebuild()}
+let partial=new Set();
+function shift(raw){const m=String(raw).match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if(!m)return null;return new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))-new Date().getTimezoneOffset()*60e3)}
+function applyTz(){
+  let minD=null,maxD=null,minM=0,maxM=0;
+  for(const r of rows){const d=shift(r.raw);
+    if(!d){r.dt=String(r.raw).slice(0,10);continue}
+    r.dt=d.toISOString().slice(0,10);const mm=d.getUTCHours()*60+d.getUTCMinutes();
+    if(minD===null||r.dt<minD||(r.dt===minD&&mm<minM)){minD=r.dt;minM=mm}
+    if(maxD===null||r.dt>maxD||(r.dt===maxD&&mm>maxM)){maxD=r.dt;maxM=mm}}
+  partial=new Set();if(minD!==null){if(minM>30)partial.add(minD);if(maxM<23*60+30)partial.add(maxD)}}
+function rebuild(){
+  const seen=new Set();rows=[];let dup=0;
+  for(const f of files)for(const r of f.recs||[]){
+    const k=[r.sch,r.post,r.sku,r.sum,r.qty].join('|');if(seen.has(k)){dup++;continue}seen.add(k);rows.push(r)}
+  applyTz();
+  const fp=p=>p?p.map(d=>d.split('-').reverse().join('.')).join(' – '):'период не найден';
+  $('files').innerHTML=files.map(f=>`<li><b>${esc(f.name)}</b><span>${f.err?esc(f.err):esc(f.sch)+' · '+int(f.n)+' строк'}</span></li>`).join('')+
+    promos.map(p=>`<li><b>${esc(p.name)}</b><span>${p.err?esc(p.err):'Реклама · '+int(p.camps.length)+' кампаний · '+esc(fp(p.per))}</span></li>`).join('');
+  if(rows.length){const ds=rows.map(r=>r.dt).filter(Boolean).sort();
+    if(!$('dFrom').value)$('dFrom').value=ds[0];if(!$('dTo').value)$('dTo').value=ds[ds.length-1]}
+  $('note').dataset.dup=dup;render()}
+function filtered(){
+  const a=$('dFrom').value,b=$('dTo').value,canc=$('cCanc').checked,oth=$('cOther').checked;
+  return rows.filter(r=>(!a||r.dt>=a)&&(!b||r.dt<=b)&&(canc||!/Отмен/i.test(r.status))&&(oth||r.src==='Ozon'))}
+function render(){
+  if(!rows.length){$('total').textContent='— ₽';['sFbs','sFbo','sQty'].forEach(i=>$(i).textContent='—');$('bar').innerHTML='';
+    $('period').textContent='Загрузите отчёты, чтобы увидеть итог';$('note').textContent='';
+    $('tDay').innerHTML='<div class="empty">Здесь появится разбивка по дням.</div>';$('tArt').innerHTML='<div class="empty">Здесь появится разбивка по артикулам.</div>';renderDrr([]);return}
+  const f=filtered();const tot=f.reduce((s,r)=>s+r.sum,0);
+  const fbs=f.filter(r=>r.sch=='FBS').reduce((s,r)=>s+r.sum,0),fbo=tot-fbs;
+  const qty=f.reduce((s,r)=>s+r.qty,0),orders=new Set(f.map(r=>r.order)).size;
+  const fmt=d=>d?d.split('-').reverse().join('.'):'';
+  $('period').textContent=`Заказано за ${fmt($('dFrom').value)} – ${fmt($('dTo').value)}`;
+  $('total').textContent=rub(tot);$('sFbs').textContent=rub(fbs);$('sFbo').textContent=rub(fbo);$('sQty').textContent=`${int(qty)} / ${int(orders)}`;
+  $('bar').innerHTML=tot?`<i style="width:${fbs/tot*100}%;background:#0b1f4b"></i><i style="width:${fbo/tot*100}%;background:#e0115f"></i>`:'';
+  const canc=f.filter(r=>/Отмен/i.test(r.status)).reduce((s,r)=>s+r.sum,0);
+  const other=rows.filter(r=>r.src!=='Ozon').length;const dup=+$('note').dataset.dup||0;
+  $('note').textContent=[canc?`В том числе отменённые: ${rub(canc)}`:'',other?($('cOther').checked?`В том числе не с Ozon: ${rub(f.filter(r=>r.src!=='Ozon').reduce((s,r)=>s+r.sum,0))}`:`Исключено строк не с Ozon: ${other}`):'',dup?`Отброшено повторов: ${dup}`:'',[...new Set(f.map(r=>r.dt))].some(d=>partial.has(d))?`* Неполные сутки: ${[...partial].sort().map(fmt).join(', ')} — в файле нет части заказов за эти дни`:''].filter(Boolean).join(' · ');
+  // по дням
+  const days={};for(const r of f){const d=days[r.dt]??={fbs:0,fbo:0,q:0};d[r.sch.toLowerCase()]+=r.sum;d.q+=r.qty}
+  const dk=Object.keys(days).sort();
+  $('tDay').innerHTML=`<table id="tblDay"><thead><tr><th>Дата</th><th class="r">FBS</th><th class="r">FBO</th><th class="r">Шт.</th><th class="r">Итого</th></tr></thead><tbody>${
+    dk.map(k=>{const d=days[k];return`<tr><td class="num">${esc(fmt(k))}${partial.has(k)?' *':''}</td><td class="r num">${rub(d.fbs)}</td><td class="r num">${rub(d.fbo)}</td><td class="r num">${int(d.q)}</td><td class="r num"><b>${rub(d.fbs+d.fbo)}</b></td></tr>`}).join('')
+  }</tbody><tfoot><tr><td>Всего</td><td class="r num">${rub(fbs)}</td><td class="r num">${rub(fbo)}</td><td class="r num">${int(qty)}</td><td class="r num">${rub(tot)}</td></tr></tfoot></table>`;
+  // по артикулам
+  const arts={};for(const r of f){const a=arts[r.art||r.sku]??={art:r.art||r.sku,name:r.name,q:0,sum:0,fbs:0,fbo:0};a.q+=r.qty;a.sum+=r.sum;a[r.sch.toLowerCase()]+=r.sum}
+  const al=Object.values(arts);al.forEach(a=>a.avg=a.q?a.sum/a.q:0);
+  const k=artSort.k;al.sort((x,y)=>(typeof x[k]=='string'?x[k].localeCompare(y[k]):x[k]-y[k])*artSort.d);
+  const th=(key,t,r)=>`<th class="${r?'r':''}" data-k="${key}">${t}${artSort.k==key?(artSort.d<0?' ↓':' ↑'):''}</th>`;
+  $('tArt').innerHTML=`<table id="tblArt"><thead><tr>${th('art','Артикул')}${th('q','Шт.',1)}${th('avg','Ср. цена',1)}${th('fbs','FBS',1)}${th('fbo','FBO',1)}${th('sum','Сумма',1)}</tr></thead><tbody>${
+    al.map(a=>`<tr><td><b>${esc(a.art)}</b><span class="nm">${esc(a.name)}</span></td><td class="r num">${int(a.q)}</td><td class="r num">${rub(a.avg)}</td><td class="r num">${rub(a.fbs)}</td><td class="r num">${rub(a.fbo)}</td><td class="r num"><b>${rub(a.sum)}</b></td></tr>`).join('')
+  }</tbody></table>`;
+  document.querySelectorAll('#tblArt th').forEach(t=>t.onclick=()=>{const kk=t.dataset.k;artSort=artSort.k==kk?{k:kk,d:-artSort.d}:{k:kk,d:kk=='art'?1:-1};render()});
+  renderDrr(f)}
+function renderDrr(f){
+  const ok=promos.filter(p=>p.camps);
+  if(!ok.length){$('drrInfo').innerHTML='';$('tDrr').innerHTML='<div class="empty">Загрузите XLSX «Статистика кампаний» из раздела «Продвижение» — здесь появится ДРР по артикулам.</div>';$('tCamp').innerHTML='<div class="empty">Здесь появится список кампаний с расходом.</div>';return}
+  const fmt=d=>d?d.split('-').reverse().join('.'):'';
+  const camps=[],seen=new Set();let pf='',pt='';
+  for(const p of ok){if(p.per){if(!pf||p.per[0]<pf)pf=p.per[0];if(!pt||p.per[1]>pt)pt=p.per[1]}
+    for(const c of p.camps){const k=(p.per||[]).join()+'|'+c.id;if(seen.has(k))continue;seen.add(k);camps.push(c)}}
+  const arts=[...new Set(rows.map(r=>r.art).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const names={};for(const r of rows)if(r.art&&!names[r.art])names[r.art]=r.name;
+  const artOf=c=>{const m=campMap[c.id];if(m!==undefined)return m==='__none'?'':m;return autoArt(c.name,arts)};
+  const sumBy={};for(const r of f)if(r.art)sumBy[r.art]=(sumBy[r.art]||0)+r.sum;
+  const by={};let unm=0;
+  for(const c of camps){const a=artOf(c);if(!a){unm+=c.exp;continue}const o=by[a]??={art:a,exp:0,n:0,ps:0};o.exp+=c.exp;o.ps+=c.ps;if(c.exp>0)o.n++}
+  const list=Object.values(by).filter(o=>o.exp>0||o.ps>0).map(o=>{const sum=sumBy[o.art]||0;return{...o,sum,drr:sum?o.exp/sum:null,odrr:o.ps?o.exp/o.ps:null}}).sort((x,y)=>y.exp-x.exp);
+  const tExp=list.reduce((s,o)=>s+o.exp,0),tSum=list.reduce((s,o)=>s+o.sum,0),tPs=list.reduce((s,o)=>s+o.ps,0);
+  const allSum=f.reduce((s,r)=>s+r.sum,0),a=$('dFrom').value,b=$('dTo').value;
+  const mism=pf&&(a!==pf||b!==pt);
+  $('drrInfo').innerHTML=`<span>Период рекламы: <b>${esc(fmt(pf))} – ${esc(fmt(pt))}</b></span><span>Заказы за: <b>${esc(fmt(a))} – ${esc(fmt(b))}</b></span>`+
+    (rows.length?`<span>ДРР магазина: <b>${allSum?pill((tExp+unm)/allSum):'—'}</b> <span style="color:var(--mute);font-size:14px">(весь расход / все заказы)</span></span>`:'')+
+    (unm?`<span style="color:var(--mute);font-size:14px">Без артикула: ${rub(unm)}</span>`:'')+
+    (mism&&rows.length?`<div class="warn">Даты заказов не совпадают с периодом рекламы — ДРР будет искажён.<button class="copy" id="usePromo" type="button">Взять период рекламы</button></div>`:'')+
+    (!rows.length?`<div class="warn">Загрузите CSV заказов за этот же период, чтобы посчитать ДРР.</div>`:'');
+  if($('usePromo'))$('usePromo').onclick=()=>{$('dFrom').value=pf;$('dTo').value=pt;render()};
+  $('tDrr').innerHTML=list.length?`<table id="tblDrr"><thead><tr><th>Артикул</th><th class="r">Кампаний</th><th class="r">Расход</th><th class="r">Заказано по цене кабинета</th><th class="r">ДРР</th><th class="r">ДРР Ozon в продвижении</th></tr></thead><tbody>${
+    list.map(o=>`<tr><td><b>${esc(o.art)}</b><span class="nm">${esc(names[o.art]||'')}</span></td><td class="r num">${int(o.n)}</td><td class="r num">${rub(o.exp)}</td><td class="r num">${rub(o.sum)}</td><td class="r num">${pill(o.drr)}</td><td class="r num">${o.odrr==null?'—':pct(o.odrr)}</td></tr>`).join('')
+  }</tbody><tfoot><tr><td>Итого по рекламируемым</td><td></td><td class="r num">${rub(tExp)}</td><td class="r num">${rub(tSum)}</td><td class="r num">${tSum?pill(tExp/tSum):'—'}</td><td class="r num">${tPs?pct(tExp/tPs):'—'}</td></tr></tfoot></table>`
+    :'<div class="empty">Ни одна кампания с расходом не привязана к артикулу — выберите артикулы в таблице кампаний ниже.</div>';
+  const cl=camps.filter(c=>c.exp>0).sort((x,y)=>y.exp-x.exp),zero=camps.length-cl.length;
+  $('tCamp').innerHTML=cl.length?`<table id="tblCamp"><thead><tr><th>ID</th><th>Кампания</th><th class="r">Расход</th><th>Артикул</th></tr></thead><tbody>${
+    cl.map(c=>{const cur=artOf(c),opts=arts.includes(cur)||!cur?arts:[cur,...arts];
+      return`<tr class="${cur?'':'miss'}"><td class="num">${esc(c.id)}</td><td>${esc(c.name)}</td><td class="r num">${rub(c.exp)}</td><td><select data-id="${esc(c.id)}" aria-label="Артикул для кампании ${esc(c.name)}"><option value="__none">— не учитывать —</option>${opts.map(x=>`<option value="${esc(x)}"${x===cur?' selected':''}>${esc(x)}</option>`).join('')}</select></td></tr>`}).join('')
+  }</tbody></table>${zero?`<p class="sub" style="margin-top:8px">Кампаний без расхода за период: ${int(zero)} — в расчёт не влияют.</p>`:''}`:'<div class="empty">В загруженной статистике нет кампаний с расходом.</div>';
+  document.querySelectorAll('#tCamp select').forEach(s=>s.onchange=()=>{campMap[s.dataset.id]=s.value;try{localStorage.setItem('ozonCampMap',JSON.stringify(campMap))}catch(e){}render()})}
+function tsv(id){const t=document.querySelector('#'+id+' table');if(!t)return'';
+  return[...t.rows].map(r=>[...r.cells].map(c=>{const b=c.querySelector('b'),n=c.querySelector('.nm');
+    let v=(c.closest('#tArt,#tDrr')&&n)?b.textContent+'\t'+n.textContent:c.textContent;
+    return v.replace(/[↓↑*]/g,'').replace(/\s?₽/,'').replace(/[  ]/g,'').trim()}).join('\t')).join('\n')}
+document.querySelectorAll('.copy').forEach(b=>b.onclick=async()=>{const txt=tsv(b.dataset.t);if(!txt)return;
+  try{await navigator.clipboard.writeText(txt);b.textContent='Скопировано'}catch(e){b.textContent='Не удалось скопировать'}
+  setTimeout(()=>b.textContent='Копировать для Excel',1600)});
+const drop=$('drop');
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',ev=>addFiles([...ev.dataTransfer.files]));
+$('inp').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};
+$('clear').onclick=e=>{e.preventDefault();files=[];rows=[];promos=[];$('dFrom').value='';$('dTo').value='';render();$('files').innerHTML=''};
+['dFrom','dTo','cCanc','cOther'].forEach(i=>$(i).onchange=render);
+$('allDates').onclick=()=>{const ds=rows.map(r=>r.dt).filter(Boolean).sort();if(!ds.length)return;$('dFrom').value=ds[0];$('dTo').value=ds[ds.length-1];render()};
+}
+</script>
+</body>
+</html>
